@@ -6,29 +6,56 @@ const ReportPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const downloadReport = async () => {
-    if (!keycloak?.token) {
-      setError('Not authenticated');
-      return;
+ const downloadReport = async () => {
+  if (!keycloak?.token) {
+    setError('Требуется авторизация');
+    return;
+  }
+
+  try {
+    setLoading(true);
+    setError(null);
+
+    await keycloak.updateToken(30);
+
+    const response = await fetch(`${process.env.REACT_APP_API_URL}/reports`, {
+      headers: {
+        'Authorization': `Bearer ${keycloak.token}`
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`Ошибка HTTP: ${response.status}`);
     }
 
-    try {
-      setLoading(true);
-      setError(null);
+    const reports = await response.json();
 
-      const response = await fetch(`${process.env.REACT_APP_API_URL}/reports`, {
-        headers: {
-          'Authorization': `Bearer ${keycloak.token}`
-        }
-      });
+    const dataStr = JSON.stringify(reports, null, 2);
+    const dataBlob = new Blob([dataStr], { type: 'application/json' });
 
-      
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
+    const url = window.URL.createObjectURL(dataBlob);
+    const link = document.createElement('a');
+
+    const username = keycloak.tokenParsed?.preferred_username || 'reports';
+    const dateStr = new Date().toISOString().split('T')[0];
+    const filename = `${username}_reports_${dateStr}.json`;
+
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+
+    link.click();
+
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(link);
+
+  } catch (err) {
+    setError(err instanceof Error ? err.message : 'Произошла ошибка');
+    console.error('Ошибка в downloadReport:', err);
+  } finally {
+    setLoading(false);
+  }
+};
 
   if (!initialized) {
     return <div>Loading...</div>;
